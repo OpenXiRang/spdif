@@ -1,0 +1,57 @@
+name: spdif
+version: 0.1.0
+spec: '0.3'
+kind: ip
+lang: bsv
+identity:
+  slug: spdif-xirang-bsv
+  display_name: IEC 60958 S/PDIF Audio Controller
+  summary: IEC 60958 S/PDIF TX/RX controller with biphase-mark BMC encoding, subframe even parity, and 192-frame channel counter.
+  category: audio
+  subcategories:
+  - spdif
+  - iec60958
+  ip_family: spdif
+  integration_profile:
+  - apb4-slave
+  maturity: simulated
+contract:
+  version: 1
+  ctrl:
+    shape: flat
+    aw: 8
+    dw: 32
+  irq:
+  - name: irq
+    kind: level
+params:
+  fifoDepth:
+    type: int
+    default: 16
+    range: [8, 32]
+features:
+  rx:
+    type: bool
+    default: true
+    desc: Enable biphase-mark RX decoder and loopback
+test:
+  unused:
+  - pcm_tx_wr
+  - pcm_tx_wr_val
+  extra:
+  - fifoDepth: 8
+    rx: false
+  - fifoDepth: 32
+    rx: true
+emit:
+- kind: bsv
+  package: Spdif
+  module: mkSpdif
+  config_type: SpdifCfg
+  interface: SpdifIfc
+  ctrl: regs
+- kind: verilog-flat
+  bus: apb4
+deps:
+  hwcore: ^0.1
+  amba: ^0.1
