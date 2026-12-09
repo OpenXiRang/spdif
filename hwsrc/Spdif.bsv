@@ -3,6 +3,7 @@ package Spdif;
 import ConfigReg::*;
 import RegIf::*;
 import SpdifRegs::*;
+import BmcCodec::*;
 
 typedef struct {
   Bool rx;
@@ -12,26 +13,6 @@ interface SpdifIfc#(numeric type aw, numeric type dw, numeric type fifoDepth);
   interface RegIf#(aw, dw) regs;
   (* always_ready *) method Bool irq;
 endinterface
-
-function Bit#(32) bmcEncode16(Bit#(16) bits);
-  Bit#(32) out = 0;
-  Bit#(1) lvl = 0;
-  for (Integer i = 0; i < 16; i = i + 1) begin
-    Bit#(1) c0 = ~lvl;
-    Bit#(1) c1 = (bits[i] == 1'b1) ? ~c0 : c0;
-    out[i * 2]     = c0;
-    out[i * 2 + 1] = c1;
-    lvl = c1;
-  end
-  return out;
-endfunction
-
-function Bit#(16) bmcDecode16(Bit#(32) cells);
-  Bit#(16) dec = 0;
-  for (Integer i = 0; i < 16; i = i + 1)
-    dec[i] = (cells[i * 2] != cells[i * 2 + 1]) ? 1'b1 : 1'b0;
-  return dec;
-endfunction
 
 module mkSpdif#(SpdifCfg cfg)(SpdifIfc#(aw, dw, fifoDepth))
     provisos (Mul#(TDiv#(dw, 8), 8, dw), Add#(_a, 8, aw), Add#(_w0, 32, dw));
@@ -66,11 +47,7 @@ module mkSpdif#(SpdifCfg cfg)(SpdifIfc#(aw, dw, fifoDepth))
     if (txP[0]) begin
       txP[0] <= False;
       Bit#(32) v = txV[0];
-      Bit#(24) pcm = v[23:0];
-      Bit#(3)  f3  = v[26:24];
-      Bit#(1)  p   = ^({ f3, pcm });
-      Bit#(4)  pTok = (frmCntR == 0) ? 4'hB : 4'hE;
-      Bit#(32) sf = { p, f3, pcm, pTok };
+      Bit#(32) sf = spdifBuildSubframe(v[23:0], v[26:24], frmCntR);
       Bit#(32) bLo = bmcEncode16(sf[15:0]);
       Bit#(32) bHi = bmcEncode16(sf[31:16]);
       sfR    <= sf;
@@ -80,7 +57,7 @@ module mkSpdif#(SpdifCfg cfg)(SpdifIfc#(aw, dw, fifoDepth))
         Bit#(16) decHi = bmcDecode16(bHi);
         Bit#(32) rxSf  = { decHi, decLo };
         rxPcmR <= rxSf[27:4];
-        parOkR <= (^(rxSf[31:4]) == 1'b0);
+        parOkR <= spdifParityOk(rxSf);
         lockR  <= True;
       end
       frmCntR <= (frmCntR >= 8'd191) ? 0 : (frmCntR + 1);

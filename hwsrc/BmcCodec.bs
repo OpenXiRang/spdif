@@ -1,0 +1,37 @@
+package BmcCodec(
+  bmcEncode16,
+  bmcDecode16,
+  spdifBuildSubframe,
+  spdifParityOk
+) where
+
+import qualified List
+
+bmcEncode16 :: Bit 16 -> Bit 32
+bmcEncode16 bits =
+  let step :: (Bit 1, Bit 32) -> Integer -> (Bit 1, Bit 32)
+      step (lvl, out) i =
+        let c0 :: Bit 1 = invert lvl
+            c1 :: Bit 1 = if bits[i:i] == 1 then invert c0 else c0
+            m0 :: Bit 32 = (zeroExtend c0) << (i * 2)
+            m1 :: Bit 32 = (zeroExtend c1) << (i * 2 + 1)
+        in (c1, out | m0 | m1)
+      (_, res) = List.foldl step (0 :: Bit 1, 0 :: Bit 32) (List.upto 0 15)
+  in res
+
+bmcDecode16 :: Bit 32 -> Bit 16
+bmcDecode16 cells =
+  let step :: Bit 16 -> Integer -> Bit 16
+      step acc i =
+        let b :: Bit 1 = if cells[(i * 2):(i * 2)] /= cells[(i * 2 + 1):(i * 2 + 1)] then 1 else 0
+        in acc | ((zeroExtend b) << i)
+  in List.foldl step (0 :: Bit 16) (List.upto 0 15)
+
+spdifBuildSubframe :: Bit 24 -> Bit 3 -> Bit 8 -> Bit 32
+spdifBuildSubframe pcm f3 frmCnt =
+  let p    :: Bit 1 = reduceXor (f3 ++ pcm)
+      pTok :: Bit 4 = if frmCnt == 0 then 0xB else 0xE
+  in p ++ f3 ++ pcm ++ pTok
+
+spdifParityOk :: Bit 32 -> Bool
+spdifParityOk sf = reduceXor sf[31:4] == 0
